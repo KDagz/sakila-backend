@@ -151,59 +151,91 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'First name, last name, and email are required' });
     }
 
-    // Start transaction
-    await db.execute('START TRANSACTION');
+    // Set default values for optional fields
+    const addressValue = address || '';
+    const districtValue = district || '';
+    const cityValue = city || 'Unknown';
+    const countryValue = country || 'Unknown';
+    const postalCodeValue = postal_code || '';
+    const phoneValue = phone || '';
 
-    try {
-      // Get or create country
-      let [countryRows] = await db.execute('SELECT country_id FROM country WHERE country = ?', [country]);
-      let countryId;
-      
-      if (countryRows.length === 0) {
-        const [countryResult] = await db.execute('INSERT INTO country (country) VALUES (?)', [country]);
-        countryId = countryResult.insertId;
-      } else {
-        countryId = countryRows[0].country_id;
-      }
+    console.log('Creating customer with data:', { 
+      first_name, 
+      last_name, 
+      email, 
+      address: addressValue, 
+      district: districtValue, 
+      city: cityValue, 
+      country: countryValue, 
+      postal_code: postalCodeValue, 
+      phone: phoneValue 
+    });
 
-      // Get or create city
-      let [cityRows] = await db.execute('SELECT city_id FROM city WHERE city = ? AND country_id = ?', [city, countryId]);
-      let cityId;
-      
-      if (cityRows.length === 0) {
-        const [cityResult] = await db.execute('INSERT INTO city (city, country_id) VALUES (?, ?)', [city, countryId]);
-        cityId = cityResult.insertId;
-      } else {
-        cityId = cityRows[0].city_id;
-      }
-
-      // Create address
-      const [addressResult] = await db.execute(`
-        INSERT INTO address (address, district, city_id, postal_code, phone)
-        VALUES (?, ?, ?, ?, ?)
-      `, [address, district, cityId, postal_code, phone]);
-
-      const addressId = addressResult.insertId;
-
-      // Create customer
-      const [customerResult] = await db.execute(`
-        INSERT INTO customer (store_id, first_name, last_name, email, address_id, active)
-        VALUES (1, ?, ?, ?, ?, 1)
-      `, [first_name, last_name, email, addressId]);
-
-      await db.execute('COMMIT');
-
-      res.status(201).json({
-        message: 'Customer created successfully',
-        customer_id: customerResult.insertId
-      });
-    } catch (error) {
-      await db.execute('ROLLBACK');
-      throw error;
+    // Get or create country
+    let [countryRows] = await db.execute('SELECT country_id FROM country WHERE country = ?', [countryValue]);
+    let countryId;
+    
+    if (countryRows.length === 0) {
+      console.log('Creating new country:', countryValue);
+      const [countryResult] = await db.execute('INSERT INTO country (country) VALUES (?)', [countryValue]);
+      countryId = countryResult.insertId;
+    } else {
+      countryId = countryRows[0].country_id;
     }
+
+    // Get or create city
+    let [cityRows] = await db.execute('SELECT city_id FROM city WHERE city = ? AND country_id = ?', [cityValue, countryId]);
+    let cityId;
+    
+    if (cityRows.length === 0) {
+      console.log('Creating new city:', cityValue);
+      const [cityResult] = await db.execute('INSERT INTO city (city, country_id) VALUES (?, ?)', [cityValue, countryId]);
+      cityId = cityResult.insertId;
+    } else {
+      cityId = cityRows[0].city_id;
+    }
+
+    // Create address
+    console.log('Creating address with cityId:', cityId);
+    const [addressResult] = await db.execute(`
+      INSERT INTO address (address, district, city_id, postal_code, phone, location)
+      VALUES (?, ?, ?, ?, ?, POINT(0, 0))
+    `, [addressValue, districtValue, cityId, postalCodeValue, phoneValue]);
+
+    const addressId = addressResult.insertId;
+    console.log('Created address with ID:', addressId);
+
+    // Create customer
+    console.log('Creating customer with addressId:', addressId);
+    const [customerResult] = await db.execute(`
+      INSERT INTO customer (store_id, first_name, last_name, email, address_id, active, create_date)
+      VALUES (1, ?, ?, ?, ?, 1, NOW())
+    `, [first_name, last_name, email, addressId]);
+
+    console.log('Customer created successfully with ID:', customerResult.insertId);
+
+    res.status(201).json({
+      message: 'Customer created successfully',
+      customer_id: customerResult.insertId
+    });
   } catch (error) {
     console.error('Error creating customer:', error);
-    res.status(500).json({ error: 'Failed to create customer' });
+    console.error('Error details:', error.message);
+    console.error('Error code:', error.code);
+    console.error('Error sqlState:', error.sqlState);
+    console.error('Error errno:', error.errno);
+    
+    // Return more specific error message
+    let errorMessage = 'Failed to create customer';
+    if (error.code === 'ER_DUP_ENTRY') {
+      errorMessage = 'A customer with this email already exists';
+    } else if (error.code === 'ER_NO_REFERENCED_ROW_2') {
+      errorMessage = 'Invalid reference data (country/city)';
+    } else if (error.code === 'ER_BAD_NULL_ERROR') {
+      errorMessage = 'Required field is missing';
+    }
+    
+    res.status(500).json({ error: errorMessage });
   }
 });
 
@@ -237,53 +269,43 @@ router.put('/:id', async (req, res) => {
 
     const addressId = customerRows[0].address_id;
 
-    // Start transaction
-    await db.execute('START TRANSACTION');
-
-    try {
-      // Get or create country
-      let [countryRows] = await db.execute('SELECT country_id FROM country WHERE country = ?', [country]);
-      let countryId;
-      
-      if (countryRows.length === 0) {
-        const [countryResult] = await db.execute('INSERT INTO country (country) VALUES (?)', [country]);
-        countryId = countryResult.insertId;
-      } else {
-        countryId = countryRows[0].country_id;
-      }
-
-      // Get or create city
-      let [cityRows] = await db.execute('SELECT city_id FROM city WHERE city = ? AND country_id = ?', [city, countryId]);
-      let cityId;
-      
-      if (cityRows.length === 0) {
-        const [cityResult] = await db.execute('INSERT INTO city (city, country_id) VALUES (?, ?)', [city, countryId]);
-        cityId = cityResult.insertId;
-      } else {
-        cityId = cityRows[0].city_id;
-      }
-
-      // Update address
-      await db.execute(`
-        UPDATE address 
-        SET address = ?, district = ?, city_id = ?, postal_code = ?, phone = ?
-        WHERE address_id = ?
-      `, [address, district, cityId, postal_code, phone, addressId]);
-
-      // Update customer
-      await db.execute(`
-        UPDATE customer 
-        SET first_name = ?, last_name = ?, email = ?, active = ?
-        WHERE customer_id = ?
-      `, [first_name, last_name, email, active ? 1 : 0, customerId]);
-
-      await db.execute('COMMIT');
-
-      res.json({ message: 'Customer updated successfully' });
-    } catch (error) {
-      await db.execute('ROLLBACK');
-      throw error;
+    // Get or create country
+    let [countryRows] = await db.execute('SELECT country_id FROM country WHERE country = ?', [country]);
+    let countryId;
+    
+    if (countryRows.length === 0) {
+      const [countryResult] = await db.execute('INSERT INTO country (country) VALUES (?)', [country]);
+      countryId = countryResult.insertId;
+    } else {
+      countryId = countryRows[0].country_id;
     }
+
+    // Get or create city
+    let [cityRows] = await db.execute('SELECT city_id FROM city WHERE city = ? AND country_id = ?', [city, countryId]);
+    let cityId;
+    
+    if (cityRows.length === 0) {
+      const [cityResult] = await db.execute('INSERT INTO city (city, country_id) VALUES (?, ?)', [city, countryId]);
+      cityId = cityResult.insertId;
+    } else {
+      cityId = cityRows[0].city_id;
+    }
+
+    // Update address
+    await db.execute(`
+      UPDATE address 
+      SET address = ?, district = ?, city_id = ?, postal_code = ?, phone = ?, location = POINT(0, 0)
+      WHERE address_id = ?
+    `, [address, district, cityId, postal_code, phone, addressId]);
+
+    // Update customer
+    await db.execute(`
+      UPDATE customer 
+      SET first_name = ?, last_name = ?, email = ?, active = ?
+      WHERE customer_id = ?
+    `, [first_name, last_name, email, active ? 1 : 0, customerId]);
+
+    res.json({ message: 'Customer updated successfully' });
   } catch (error) {
     console.error('Error updating customer:', error);
     res.status(500).json({ error: 'Failed to update customer' });
@@ -314,27 +336,17 @@ router.delete('/:id', async (req, res) => {
       });
     }
 
-    // Start transaction
-    await db.execute('START TRANSACTION');
+    // Get address_id for cleanup
+    const [addressRows] = await db.execute('SELECT address_id FROM customer WHERE customer_id = ?', [customerId]);
+    const addressId = addressRows[0].address_id;
 
-    try {
-      // Get address_id for cleanup
-      const [addressRows] = await db.execute('SELECT address_id FROM customer WHERE customer_id = ?', [customerId]);
-      const addressId = addressRows[0].address_id;
+    // Delete customer
+    await db.execute('DELETE FROM customer WHERE customer_id = ?', [customerId]);
 
-      // Delete customer
-      await db.execute('DELETE FROM customer WHERE customer_id = ?', [customerId]);
+    // Delete address (cascade will handle other related records)
+    await db.execute('DELETE FROM address WHERE address_id = ?', [addressId]);
 
-      // Delete address (cascade will handle other related records)
-      await db.execute('DELETE FROM address WHERE address_id = ?', [addressId]);
-
-      await db.execute('COMMIT');
-
-      res.json({ message: 'Customer deleted successfully' });
-    } catch (error) {
-      await db.execute('ROLLBACK');
-      throw error;
-    }
+    res.json({ message: 'Customer deleted successfully' });
   } catch (error) {
     console.error('Error deleting customer:', error);
     res.status(500).json({ error: 'Failed to delete customer' });
