@@ -6,6 +6,7 @@ const config = require('./config');
 const filmRoutes = require('./routes/films');
 const actorRoutes = require('./routes/actors');
 const rentalRoutes = require('./routes/rentals');
+const customerRoutes = require('./routes/customers');
 
 const app = express();
 
@@ -17,6 +18,7 @@ app.use(express.json());
 app.use('/api/films', filmRoutes);
 app.use('/api/actors', actorRoutes);
 app.use('/api/rentals', rentalRoutes);
+app.use('/api/customers', customerRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
