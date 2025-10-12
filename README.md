@@ -20,7 +20,7 @@ A RESTful API built with Express.js and MySQL for managing a movie rental system
 
 1. Navigate to the backend directory:
 ```bash
-cd backend
+cd sakila-backend
 ```
 
 2. Install dependencies:
@@ -53,6 +53,10 @@ npm start
 
 The server will start on `http://localhost:5000`
 
+## Environment
+
+No separate env file is required. Configuration is in `config.js`. Ensure MySQL user has privileges for creating/selecting in `country`, `city`, `address`, `customer`.
+
 ## API Endpoints
 
 ### Films
@@ -72,6 +76,13 @@ The server will start on `http://localhost:5000`
 - `PUT /api/rentals/return/:rentalId` - Return a rented film
 - `GET /api/rentals/customers` - Get available customers
 - `GET /api/rentals/staff` - Get available staff
+
+### Customers
+- `GET /api/customers` - List customers (pagination + optional search)
+- `GET /api/customers/:id` - Get customer details + rental history
+- `POST /api/customers` - Create customer (creates/links country, city, address). Inserts `address.location` as `POINT(0,0)`.
+- `PUT /api/customers/:id` - Update customer and address
+- `DELETE /api/customers/:id` - Delete customer (blocked if active rentals)
 
 ## Database Schema
 
@@ -93,6 +104,16 @@ The API includes comprehensive error handling:
 - Rental availability checks
 - Proper HTTP status codes
 
+Recent improvements:
+- Fixed transaction handling by consistently using a single connection pattern (then simplified).
+- Insert/update `address.location` to satisfy Sakila schema.
+- More specific error messages (duplicate email, FK issues, null constraint).
+
 ## CORS
 
 CORS is enabled for cross-origin requests from the React frontend.
+
+## Repos
+
+- Frontend: https://github.com/KDagz/sakila-frontend
+- Backend: https://github.com/KDagz/sakila-backend
